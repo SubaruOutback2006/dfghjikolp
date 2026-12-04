@@ -1,0 +1,195 @@
+<style>
+  .sw, .sw * { box-sizing: border-box; margin: 0; padding: 0; }
+  .sw {
+    container-type: inline-size;
+    width: 100%;
+    height: 100%;
+    min-height: 100px;
+    font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+    color: #fff;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sw-card {
+    width: 100%;
+    height: 100%;
+    background: #1c1c1e;
+    border-radius: 7cqw;
+    padding: 6cqw 6cqw 5cqw;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  .sw-status {
+    display: flex; align-items: center; gap: 1.6cqw;
+    font-size: 4.4cqw; font-weight: 700; letter-spacing: .3cqw;
+    text-transform: uppercase; color: #ff3b30;
+    white-space: nowrap;
+  }
+  .sw-dot { width: 2.4cqw; height: 2.4cqw; border-radius: 50%; background: currentColor; flex: none; }
+  .sw-title {
+    font-size: 12cqw; font-weight: 700; letter-spacing: -.2cqw; line-height: 1.05;
+    margin-top: 1.5cqw; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .sw-title.long { font-size: 7.6cqw; white-space: normal; line-height: 1.1; }
+  .sw-sub { font-size: 5cqw; font-weight: 500; color: #8e8e93; margin-top: 2cqw; white-space: nowrap; }
+  .sw-bar {
+    display: flex; height: 3cqw; border-radius: 1.5cqw; margin: 4cqw 0 3.5cqw;
+    background: #0a84ff; overflow: hidden;
+  }
+  .sw-bar i { display: block; height: 100%; }
+  .sw-bar .g { background: #30d158; }
+  .sw-bar .r { background: #ff3b30; }
+  .sw-bar .b { background: #0a84ff; flex: 1; }
+  .sw-next-label { font-size: 4.2cqw; font-weight: 500; color: #8e8e93; white-space: nowrap; }
+  .sw-next { font-size: 7cqw; font-weight: 600; margin-top: .8cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+
+<div class="sw">
+  <div class="sw-card">
+    <div>
+      <div class="sw-status"><span class="sw-dot" id="sw-dot"></span><span id="sw-status">...</span></div>
+      <div class="sw-title" id="sw-title">...</div>
+      <div class="sw-sub" id="sw-sub"></div>
+    </div>
+    <div class="sw-bar" id="sw-bar"><i class="b"></i></div>
+    <div>
+      <div class="sw-next-label" id="sw-next-label"></div>
+      <div class="sw-next" id="sw-next"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ===== РАСПИСАНИЕ: [предмет, кабинет] =====
+  // 1 = понедельник ... 5 = пятница
+  var SCHEDULE = {
+    1: [["Алгебра",12],["Хімія",21],["Фізика",11],["Англійська мова",10],["Фізична культура",15],["Всесвітня історія",22],["Моя Черкащина",13]],
+    2: [["Фізика",11],["Біологія",21],["Інтегрований курс «Здоров'я, безпека та добробут»",14],["Історія України",9],["Геометрія",12],["Географія",9],["Зарубіжна література",19]],
+    3: [["Фізична культура",15],["Українська мова",19],["Алгебра",12],["Історія України",9],["Підприємництво і фінансова грамотність",9],["Технології",14],["Мистецтво",9]],
+    4: [["Біологія",21],["Українська мова",19],["Англійська мова",10],["Алгебра",12],["Географія",9],["Інформатика",20],["Українська література",19]],
+    5: [["Українська мова",19],["Хімія",21],["Інтегрований курс «Здоров'я, безпека та добробут»",14],["Зарубіжна література",19],["Англійська мова",10],["Українська література",19],["Фізична культура",15]]
+  };
+
+  // Звонки: [час начала, мин начала, час конца, мин конца]
+  var BELLS = [[8,30,9,15],[9,25,10,10],[10,30,11,15],[11,35,12,20],[12,30,13,15],[13,25,14,10],[14,15,15,0]];
+
+  // ===== ВСПОМОГАТЕЛЬНОЕ =====
+  var $ = function (id) { return document.getElementById(id); };
+  var startMin = function (i) { return BELLS[i][0] * 60 + BELLS[i][1]; };
+  var endMin   = function (i) { return BELLS[i][2] * 60 + BELLS[i][3]; };
+  var isWork   = function (d) { return d >= 1 && d <= 5; };
+
+  function fmt(mins) {
+    mins = Math.max(1, Math.ceil(mins));
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return h > 0 ? h + " ч " + m + " мин" : m + " мин";
+  }
+
+  function setTitle(text) {
+    var el = $("sw-title");
+    el.textContent = text;
+    el.className = "sw-title" + (text.length > 18 ? " long" : "");
+  }
+
+  function setBar(g, r) { // доли 0..1
+    var bar = $("sw-bar");
+    bar.innerHTML = "";
+    if (g > 0) { var a = document.createElement("i"); a.className = "g"; a.style.width = (g * 100) + "%"; bar.appendChild(a); }
+    if (r > 0) { var b = document.createElement("i"); b.className = "r"; b.style.width = (r * 100) + "%"; bar.appendChild(b); }
+    var c = document.createElement("i"); c.className = "b"; bar.appendChild(c);
+  }
+
+  // Ближайший следующий учебный день: {days, lesson}
+  function nextSchoolDay(now) {
+    for (var d = 1; d <= 7; d++) {
+      var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+      if (isWork(dt.getDay())) return { days: d, date: dt, lesson: SCHEDULE[dt.getDay()][0] };
+    }
+  }
+
+  function minsToNextFirstLesson(now, nd) {
+    var target = new Date(nd.date.getFullYear(), nd.date.getMonth(), nd.date.getDate(), BELLS[0][0], BELLS[0][1], 0);
+    return (target - now) / 60000;
+  }
+
+  // ===== ОСНОВНАЯ ЛОГИКА =====
+  function render() {
+    // Для теста: ?t=2026-12-04T12:24
+    var m0 = /[?&]t=([^&]+)/.exec(location.search);
+    var now = m0 ? new Date(decodeURIComponent(m0[1])) : new Date();
+
+    var dow = now.getDay();
+    var cur = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    var nd = nextSchoolDay(now);
+    var dot = $("sw-dot");
+    var statusEl = $("sw-status");
+    var sub = $("sw-sub");
+
+    // подпись «завтра / в понедельник»
+    $("sw-next-label").textContent = (nd.days === 1 ? "Завтра" : "В понедельник") + " первым уроком:";
+    $("sw-next").textContent = nd.lesson[0];
+
+    function color(c) { statusEl.parentNode.style.color = c; }
+
+    // --- Выходной ---
+    if (!isWork(dow)) {
+      color("#ffd60a");
+      statusEl.textContent = "Выходной";
+      setTitle("Отдыхаем");
+      sub.textContent = "до урока " + fmt(minsToNextFirstLesson(now, nd));
+      setBar(1, 0);
+      return;
+    }
+
+    var day = SCHEDULE[dow];
+    var n = Math.min(day.length, BELLS.length);
+    var dayStart = startMin(0), dayEnd = endMin(n - 1), total = dayEnd - dayStart;
+
+    // --- До начала уроков ---
+    if (cur < dayStart) {
+      color("#ffd60a");
+      statusEl.textContent = "Уроки не начались";
+      setTitle(day[0][0]);
+      sub.textContent = "каб. " + day[0][1] + "  до урока " + fmt(dayStart - cur);
+      setBar(0, 0);
+      return;
+    }
+
+    // --- После уроков ---
+    if (cur >= dayEnd) {
+      color("#ff3b30");
+      statusEl.textContent = "Уроки закончились";
+      setTitle(day[n - 1][0]);
+      sub.textContent = "каб. " + day[n - 1][1] + "  до урока " + fmt(minsToNextFirstLesson(now, nd));
+      setBar(1, 0);
+      return;
+    }
+
+    // --- Идёт урок или перемена ---
+    for (var i = 0; i < n; i++) {
+      if (cur >= startMin(i) && cur < endMin(i)) {
+        color("#ff3b30");
+        statusEl.textContent = "Идёт урок " + (i + 1);
+        setTitle(day[i][0]);
+        sub.textContent = "каб. " + day[i][1] + "  до конца " + fmt(endMin(i) - cur);
+        setBar((startMin(i) - dayStart) / total, (endMin(i) - startMin(i)) / total);
+        return;
+      }
+      if (i < n - 1 && cur >= endMin(i) && cur < startMin(i + 1)) {
+        color("#30d158");
+        statusEl.textContent = "Перемена";
+        setTitle(day[i + 1][0]);
+        sub.textContent = "каб. " + day[i + 1][1] + "  до урока " + fmt(startMin(i + 1) - cur);
+        setBar((cur - dayStart) / total, 0);
+        return;
+      }
+    }
+  }
+
+  render();
+  setInterval(render, 15000);
+})();
+</script>
